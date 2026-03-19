@@ -15,6 +15,12 @@ warn() {
     echo -e "${YELLOW}[SKIP]${NC} $1"
 }
 
+# ---- Root check ----
+if [ "$(id -u)" -ne 0 ]; then
+    echo "This script must be run as root. Use: sudo $0"
+    exit 1
+fi
+
 # ---- Docker ----
 install_docker() {
     if command -v docker &>/dev/null; then
@@ -23,23 +29,23 @@ install_docker() {
     fi
 
     info "Installing Docker..."
-    sudo apt-get update
-    sudo apt-get install -y ca-certificates curl gnupg
+    apt-get update
+    apt-get install -y ca-certificates curl gnupg
 
-    sudo install -m 0755 -d /etc/apt/keyrings
-    curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
-    sudo chmod a+r /etc/apt/keyrings/docker.gpg
+    install -m 0755 -d /etc/apt/keyrings
+    curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+    chmod a+r /etc/apt/keyrings/docker.gpg
 
     echo \
       "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu \
       $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | \
-      sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+      tee /etc/apt/sources.list.d/docker.list > /dev/null
 
-    sudo apt-get update
-    sudo apt-get install -y docker-ce docker-ce-cli containerd.io
+    apt-get update
+    apt-get install -y docker-ce docker-ce-cli containerd.io
 
-    sudo systemctl start docker
-    sudo systemctl enable docker
+    systemctl start docker
+    systemctl enable docker
 
     info "Docker installed: $(docker --version)"
 }
@@ -52,8 +58,8 @@ install_docker_compose() {
     fi
 
     info "Installing Docker Compose..."
-    sudo apt-get update
-    sudo apt-get install -y docker-compose-plugin
+    apt-get update
+    apt-get install -y docker-compose-plugin
 
     info "Docker Compose installed: $(docker compose version)"
 }
@@ -65,30 +71,35 @@ install_python() {
         MAJOR=$(echo "$PYTHON_VERSION" | cut -d. -f1)
         MINOR=$(echo "$PYTHON_VERSION" | cut -d. -f2)
 
-        if [ "$MAJOR" -ge 3 ] && [ "$MINOR" -ge 9 ]; then
+        if [ "$MAJOR" -gt 3 ] || ([ "$MAJOR" -eq 3 ] && [ "$MINOR" -ge 9 ]); then
             warn "Python is already installed: Python $PYTHON_VERSION"
             return
         fi
     fi
 
     info "Installing Python 3.9+..."
-    sudo apt-get update
-    sudo apt-get install -y python3 python3-pip python3-venv
+    apt-get update
+    apt-get install -y python3 python3-pip python3-venv
 
     info "Python installed: $(python3 --version)"
 }
 
 # ---- Django ----
+VENV_DIR="/opt/django-venv"
+
 install_django() {
-    if python3 -m django --version &>/dev/null 2>&1; then
-        warn "Django is already installed: $(python3 -m django --version)"
+    if [ -d "$VENV_DIR" ] && "$VENV_DIR/bin/python" -m django --version &>/dev/null 2>&1; then
+        warn "Django is already installed: $($VENV_DIR/bin/python -m django --version) (venv: $VENV_DIR)"
         return
     fi
 
-    info "Installing Django via pip..."
-    pip3 install django
+    info "Creating virtual environment at $VENV_DIR..."
+    python3 -m venv "$VENV_DIR"
 
-    info "Django installed: $(python3 -m django --version)"
+    info "Installing Django via pip in venv..."
+    "$VENV_DIR/bin/pip" install django
+
+    info "Django installed: $($VENV_DIR/bin/python -m django --version) (venv: $VENV_DIR)"
 }
 
 # ---- Main ----
